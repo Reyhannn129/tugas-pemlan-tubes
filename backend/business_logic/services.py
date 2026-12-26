@@ -23,15 +23,16 @@ from backend.data_access.repositories import (
     UKMRepository,
 )
 from backend.models import Application, EventRegistration, RecruitmentDivision
+from backend.realtime.publisher import NodeQuotaPublisher, QuotaPublisher
 
 
 class RegistrationService:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, quota_publisher: QuotaPublisher | None = None) -> None:
         self.db = db
         self.events = EventRepository(db)
         self.registrations = RegistrationRepository(db)
         self.rules = RegistrationRule()
-
+        self.quota_publisher = quota_publisher or NodeQuotaPublisher.from_env()
     def register_event(self, user_id: UUID, event_id: UUID) -> EventRegistration:
         event = self.events.get(event_id)
         if event is None or event.deleted_at is not None:
@@ -53,7 +54,18 @@ class RegistrationService:
             registration = existing
         self.db.commit()
         self.db.refresh(registration)
+        self._publish_event_quota(event)
         return registration
+
+    def _publish_event_quota(self, event) -> None:
+        self.quota_publisher.publish(
+            {
+                "resource_type": "event",
+                "resource_id": str(event.id),
+                "remaining_quota": max(event.quota - event.registered_count, 0),
+                "announced": True,
+            }
+        )
 
     def cancel_event(self, user_id: UUID, event_id: UUID) -> EventRegistration:
         registration = self.registrations.get_for_user_event(user_id, event_id)
@@ -64,7 +76,7 @@ class RegistrationService:
         registration.cancelled_at = datetime.now(timezone.utc)
         event.registered_count = max(0, event.registered_count - 1)
         self.db.commit()
-        self.db.refresh(registration)
+        self._publish_event_quota(event)
         return registration
 
 

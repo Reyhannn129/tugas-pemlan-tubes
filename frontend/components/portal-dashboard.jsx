@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { PortalShell } from "@/components/portal-shell";
 import { PortalSkeleton } from "@/components/portal-skeleton";
 import { QuotaChart } from "@/components/quota-chart";
+import { RealtimePanel } from "@/components/realtime-panel";
 import { formatDate, formatDateTime, getCountdown, getQuotaPercent } from "@/lib/format";
 
 function QuotaBar({ used, quota }) {
@@ -173,6 +174,7 @@ export function PortalDashboard({ data, mode, errorMessage, loading = false }) {
         </section>
 
         <Metrics data={data} />
+        <div className="mt-5"><RealtimePanel /></div>
 
         <section id="agenda" className="mt-12">
           <div className="flex flex-col gap-4 border-b border-[var(--line)] pb-5 lg:flex-row lg:items-end lg:justify-between">
