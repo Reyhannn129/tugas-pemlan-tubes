@@ -8,6 +8,7 @@ import { Server } from "socket.io";
 const DEFAULT_PORT = Number(process.env.PORT || 3001);
 const DEFAULT_INTERVAL_MS = 5000;
 const MAX_HISTORY = 50;
+const VALID_ROLES = new Set(["student", "ukm_admin", "admin"]);
 
 function publicUserId(subject) {
   return `user-${createHash("sha256").update(subject).digest("hex").slice(0, 10)}`;
@@ -23,7 +24,7 @@ function compareSecret(received, expected) {
 function verifyClientToken(token, secret) {
   if (!token) return null;
   const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
-  if (typeof payload !== "object" || !payload.sub || !payload.role) throw new Error("invalid claims");
+  if (typeof payload !== "object" || !payload.sub || !payload.role || !VALID_ROLES.has(String(payload.role))) throw new Error("invalid claims");
   return { subject: String(payload.sub), role: String(payload.role) };
 }
 
