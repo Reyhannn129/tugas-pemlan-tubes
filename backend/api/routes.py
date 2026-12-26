@@ -15,6 +15,8 @@ from backend.business_logic.exceptions import (
     ResourceNotFoundError,
 )
 from backend.business_logic.services import ApplicationService, RegistrationService, UKMAccessService
+from backend.ai_evaluator.service import EvaluationService
+from backend.ai_evaluator.mock import MockAIEvaluator
 from backend.data_access.database import get_db
 from backend.data_access.repositories import UKMRepository, UserRepository
 from backend.models import (
@@ -33,6 +35,7 @@ from backend.schemas.api import (
     ApplicationResponse,
     ApplicationStatusUpdate,
     AuditDashboardResponse,
+    EvaluationResponse,
     DivisionCreate,
     DivisionResponse,
     EventCreate,
@@ -291,7 +294,20 @@ def update_application_status(
     updated = ApplicationService(db).update_status(application_id, payload.status)
     return visible_application(updated, recruitment, user)
 
-
+@router.post("/applications/{application_id}/evaluations", response_model=EvaluationResponse, status_code=status.HTTP_201_CREATED)
+def evaluate_application(
+    application_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin", "ukm_admin")),
+) -> object:
+    application = db.get(Application, application_id)
+    if application is None:
+        raise ResourceNotFoundError("Application not found")
+    recruitment = db.get(Recruitment, application.recruitment_id)
+    if recruitment is None:
+        raise ResourceNotFoundError("Recruitment not found")
+    require_ukm_access(db, user, recruitment.ukm_id)
+    return EvaluationService(db, evaluator=MockAIEvaluator()).evaluate_application(application_id)
 @router.post("/recruitments/{recruitment_id}/announce", response_model=RecruitmentResponse)
 def announce_recruitment(
     recruitment_id: UUID,

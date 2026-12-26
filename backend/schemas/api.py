@@ -117,6 +117,18 @@ class ApplicationResponse(BaseModel):
     visible_status: str | None = None
 
 
+class EvaluationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    application_id: UUID
+    grade: str
+    similarity_score: float
+    notes: str | None
+    is_fallback: bool
+    created_at: datetime
+
+
 class UKMCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     description: str | None = Field(default=None, max_length=5000)
