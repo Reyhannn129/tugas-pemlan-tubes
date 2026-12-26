@@ -4,7 +4,7 @@ Portal web untuk event dan open recruitment UKM kampus dengan seleksi bertahap, 
 
 ## Status
 
-Tahap 2 — Git dan struktur folder.
+Tahap 6 — Frontend Next.js dengan CSR, SSR, dark mode, dan tampilan responsif.
 
 ## Layanan
 
@@ -36,6 +36,16 @@ uvicorn backend.main:app --reload
 ```
 
 Health check tersedia di `GET /health`.
+
+## Menjalankan frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Buka `http://localhost:3000/ssr` untuk SSR atau `http://localhost:3000/csr` untuk CSR.
 
 ## Struktur
 
