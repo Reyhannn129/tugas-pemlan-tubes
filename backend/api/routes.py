@@ -48,6 +48,7 @@ from backend.schemas.api import (
     EventCreate,
     EventResponse,
     NotificationResponse,
+    PasswordChange,
     ProfileUpdate,
     RegistrationResponse,
     RecruitmentCreate,

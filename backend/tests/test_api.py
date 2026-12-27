@@ -42,7 +42,7 @@ def login(client, email, password):
 def test_docs_and_health_are_available(api_client):
     assert api_client.get("/health").json() == {"status": "ok"}
     assert api_client.get("/docs").status_code == 200
-
+    assert api_client.get("/openapi.json").status_code == 200
 
 def test_login_accepts_mixed_case_email(api_client):
     registered = api_client.post(
