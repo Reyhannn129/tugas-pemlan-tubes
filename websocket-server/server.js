@@ -73,6 +73,7 @@ function createRealtimeServer({ httpServer, secret, intervalMs = DEFAULT_INTERVA
   });
 
   io.on("connection", (socket) => {
+    if (socket.data.user) socket.join(`user:${socket.data.user.subject}`);
     socket.emit("connection:status", { status: "connected" });
     socket.emit("presence:update", onlinePayload());
     socket.emit("chat:history", history.map((message) => ({ ...message })));
@@ -152,7 +153,42 @@ function createRealtimeServer({ httpServer, secret, intervalMs = DEFAULT_INTERVA
     return true;
   };
 
-  return { io, close, handleInternalQuota, logger };
+  const handleInternalNotification = (request, response) => {
+    if (request.method !== "POST" || request.url !== "/internal/notification") return false;
+    if (!compareSecret(request.headers["x-internal-secret"], secret)) {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+      return true;
+    }
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 10000) request.destroy();
+    });
+    request.on("end", () => {
+      try {
+        const payload = JSON.parse(body);
+        if (!["user_id", "type", "title", "message"].every((key) => typeof payload?.[key] === "string" && payload[key].length > 0)) throw new Error("invalid payload");
+        const notification = {
+          user_id: payload.user_id,
+          type: payload.type,
+          title: payload.title,
+          message: payload.message,
+          resource_type: typeof payload.resource_type === "string" ? payload.resource_type : null,
+          resource_id: typeof payload.resource_id === "string" ? payload.resource_id : null,
+        };
+        io.to(`user:${notification.user_id}`).emit("notification:new", notification);
+        response.writeHead(202, { "content-type": "application/json" });
+        response.end(JSON.stringify({ accepted: true }));
+      } catch {
+        response.writeHead(422, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "invalid_notification" }));
+      }
+    });
+    return true;
+  };
+
+  return { io, close, handleInternalQuota, handleInternalNotification, logger };
 }
 
 export { createRealtimeServer, publicQuotaUpdate, verifyClientToken };
@@ -162,6 +198,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const realtime = createRealtimeServer({ httpServer, secret: process.env.SECRET_TOKEN || "development-secret" });
   httpServer.on("request", (request, response) => {
     if (realtime.handleInternalQuota(request, response)) return;
+    if (realtime.handleInternalNotification(request, response)) return;
     if (request.method === "GET" && request.url === "/health") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "ok" }));
