@@ -23,6 +23,7 @@ from backend.data_access.repositories import (
     UKMRepository,
 )
 from backend.models import Application, EventRegistration, RecruitmentDivision
+from backend.notification_service import NotificationService
 from backend.realtime.publisher import NodeQuotaPublisher, QuotaPublisher
 
 
@@ -135,8 +136,15 @@ class ApplicationService:
                 raise ResourceNotFoundError("Recruitment division not found")
             if division.accepted_count >= division.quota:
                 raise QuotaFullError("Recruitment division quota is full")
-            division.accepted_count += 1
         application.status = status
+        NotificationService(self.db).create(
+            application.user_id,
+            "application_status",
+            "Status lamaran berubah",
+            f"Status lamaran Anda berubah menjadi {status}.",
+            "application",
+            application.id,
+        )
         self.db.commit()
         self.db.refresh(application)
         return application

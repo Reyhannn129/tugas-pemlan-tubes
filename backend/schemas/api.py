@@ -46,6 +46,7 @@ class EventCreate(BaseModel):
     starts_at: datetime
     location: str | None = Field(default=None, max_length=255)
     deadline: datetime
+    status: str = Field(default="published", pattern="^(draft|published|closed)$")
     quota: int = Field(ge=0, le=1_000_000)
 
 
@@ -116,6 +117,16 @@ class ApplicationResponse(BaseModel):
     updated_at: datetime
     visible_status: str | None = None
 
+class DocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    application_id: UUID
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    created_at: datetime
+
 
 class EvaluationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -154,6 +165,35 @@ class DivisionResponse(BaseModel):
     ukm_id: UUID
     name: str
     deleted_at: datetime | None
+
+class NotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    type: str
+    title: str
+    message: str
+    resource_type: str | None
+    resource_id: UUID | None
+    read_at: datetime | None
+    created_at: datetime
+
+
+class ProfileUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ReportSummaryResponse(BaseModel):
+    events: dict[str, int]
+    recruitments: dict[str, int]
+    registrations: dict[str, int]
+    applications: dict[str, int]
+    quotas: dict[str, int]
 
 
 class AuditDashboardResponse(BaseModel):

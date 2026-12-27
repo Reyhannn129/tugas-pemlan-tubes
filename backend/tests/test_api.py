@@ -44,6 +44,21 @@ def test_docs_and_health_are_available(api_client):
     assert api_client.get("/docs").status_code == 200
 
 
+def test_login_accepts_mixed_case_email(api_client):
+    registered = api_client.post(
+        "/api/v1/auth/register",
+        json={"name": "Case Student", "email": "case@example.test", "password": "student-password"},
+    )
+    assert registered.status_code == 201
+
+    response = api_client.post(
+        "/api/v1/auth/login",
+        json={"email": "Case@Example.Test", "password": "student-password"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+
 def test_auth_validation_and_role_protection(api_client, db_session):
     invalid = api_client.post(
         "/api/v1/auth/register",
@@ -111,3 +126,61 @@ def test_event_registration_duplicate_cancel_and_reactivate(api_client, db_sessi
     reactivated = api_client.post(f"/api/v1/events/{event_id}/registrations", headers=student_headers)
     assert reactivated.status_code == 201
     assert reactivated.json()["status"] == "registered"
+
+
+def test_ukm_admin_can_list_only_assigned_ukm(api_client, db_session):
+    from backend.models import UKMMember
+
+    manager = User(
+        name="UKM Manager",
+        email="manager@example.test",
+        password_hash=hash_password("manager-password"),
+        role="ukm_admin",
+    )
+    assigned = UKM(name="Assigned UKM", description="Assigned")
+    other = UKM(name="Other UKM", description="Other")
+    db_session.add_all([manager, assigned, other])
+    db_session.commit()
+    db_session.add(UKMMember(user_id=manager.id, ukm_id=assigned.id))
+    db_session.commit()
+
+    response = api_client.get("/api/v1/ukm/mine", headers=login(api_client, manager.email, "manager-password"))
+
+    assert response.status_code == 200
+    assert [item["name"] for item in response.json()] == ["Assigned UKM"]
+
+def test_ukm_admin_creates_published_event_by_default(api_client, db_session):
+    from backend.models import UKMMember
+
+    manager = User(
+        name="Event Manager",
+        email="event-manager@example.test",
+        password_hash=hash_password("manager-password"),
+        role="ukm_admin",
+    )
+    ukm = UKM(name="Event Manager UKM", description="For event publishing")
+    db_session.add_all([manager, ukm])
+    db_session.commit()
+    db_session.add(UKMMember(user_id=manager.id, ukm_id=ukm.id))
+    db_session.commit()
+
+    response = api_client.post(
+        "/api/v1/events",
+        headers=login(api_client, manager.email, "manager-password"),
+        json={
+            "ukm_id": str(ukm.id),
+            "title": "Published event",
+            "starts_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
+            "deadline": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            "quota": 10,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "published"
+
+def test_document_upload_endpoint_is_removed(api_client, db_session):
+    from fastapi.routing import APIRoute
+    from backend.api.routes import router
+
+    assert not any(isinstance(route, APIRoute) and route.path == "/api/v1/applications/{application_id}/documents" for route in router.routes)

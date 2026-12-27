@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.audit_log import tracker
@@ -21,28 +21,38 @@ from backend.data_access.database import get_db
 from backend.data_access.repositories import UKMRepository, UserRepository
 from backend.models import (
     Application,
+    ApplicationDocument,
     Division,
     Event,
     EventRegistration,
+    Evaluation,
+    Notification,
     Recruitment,
     RecruitmentDivision,
     UKM,
     UKMMember,
     User,
 )
+from backend.notification_service import NotificationService
+from backend.document_service import DocumentService
+from backend.storage import S3ObjectStorage
 from backend.schemas.api import (
     ApplicationCreate,
     ApplicationResponse,
     ApplicationStatusUpdate,
     AuditDashboardResponse,
-    EvaluationResponse,
     DivisionCreate,
     DivisionResponse,
+    DocumentResponse,
+    EvaluationResponse,
     EventCreate,
     EventResponse,
+    NotificationResponse,
+    ProfileUpdate,
     RegistrationResponse,
     RecruitmentCreate,
     RecruitmentResponse,
+    ReportSummaryResponse,
     TokenResponse,
     UKMCreate,
     UKMResponse,
@@ -74,12 +84,13 @@ def visible_application(application: Application, recruitment: Recruitment, user
 
 @router.post("/auth/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
+    email = payload.email.strip().lower()
     repo = UserRepository(db)
-    if repo.get_by_email(payload.email) is not None:
+    if repo.get_by_email(email) is not None:
         raise DuplicateRegistrationError("Email already registered")
     user = User(
         name=payload.name,
-        email=payload.email,
+        email=email,
         password_hash=hash_password(payload.password),
         role="student",
     )
@@ -91,11 +102,94 @@ def register(payload: UserRegister, db: Session = Depends(get_db)) -> User:
 
 @router.post("/auth/login", response_model=TokenResponse)
 def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenResponse:
-    user = UserRepository(db).get_by_email(payload.email)
+    user = UserRepository(db).get_by_email(payload.email.strip().lower())
     if user is None or user.deleted_at is not None or not verify_password(payload.password, user.password_hash):
         raise AuthenticationError("Invalid email or password")
     return TokenResponse(access_token=create_access_token(user.id, user.role))
 
+@router.get("/me", response_model=UserResponse)
+def get_profile(user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> User:
+    return user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_profile(payload: ProfileUpdate, db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> User:
+    user.name = payload.name
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(payload: PasswordChange, db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> Response:
+    if not verify_password(payload.current_password, user.password_hash):
+        raise AuthenticationError("Current password is invalid")
+    user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/notifications", response_model=list[NotificationResponse])
+def list_notifications(db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> list[Notification]:
+    return list(db.scalars(select(Notification).where(Notification.user_id == user.id).order_by(Notification.created_at.desc())))
+
+
+@router.patch("/notifications/{notification_id}/read", response_model=NotificationResponse)
+def mark_notification_read(notification_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> Notification:
+    notification = db.get(Notification, notification_id)
+    if notification is None or notification.user_id != user.id:
+        raise ResourceNotFoundError("Notification not found")
+    notification.read_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(notification)
+    return notification
+
+
+@router.post("/notifications/read-all", status_code=status.HTTP_204_NO_CONTENT)
+def mark_all_notifications_read(db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> Response:
+    notifications = list(db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))))
+    now = datetime.now(timezone.utc)
+    for notification in notifications:
+        notification.read_at = now
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/portal")
+def portal_snapshot(db: Session = Depends(get_db)) -> dict[str, list[dict[str, object | None]]]:
+    events = list(db.scalars(select(Event).where(Event.deleted_at.is_(None)).order_by(Event.title)))
+    recruitments = list(db.scalars(select(Recruitment).where(Recruitment.deleted_at.is_(None)).order_by(Recruitment.title)))
+    return {
+        "events": [
+            {
+                "id": str(event.id),
+                "title": event.title,
+                "description": event.description,
+                "starts_at": event.starts_at,
+                "deadline": event.deadline,
+                "quota": event.quota,
+                "registered_count": event.registered_count,
+                "ukm_name": event.ukm.name,
+                "category": "Event",
+            }
+            for event in events
+        ],
+        "recruitments": [
+            {
+                "id": str(recruitment.id),
+                "title": recruitment.title,
+                "description": recruitment.description,
+                "deadline": recruitment.deadline,
+                "announced_at": recruitment.announced_at,
+                "ukm_name": recruitment.ukm.name,
+                "divisions": [
+                    {"id": str(division.division.id), "name": division.division.name, "quota": division.quota}
+                    for division in recruitment.divisions
+                ],
+            }
+            for recruitment in recruitments
+        ],
+    }
 
 @router.get("/events", response_model=list[EventResponse])
 def list_events(db: Session = Depends(get_db)) -> list[Event]:
@@ -161,6 +255,22 @@ def delete_event(
     event.deleted_at = datetime.now(timezone.utc)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+@router.get("/events/{event_id}/registrations", response_model=list[RegistrationResponse])
+def list_event_registrations(event_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "ukm_admin"))) -> list[EventRegistration]:
+    event = db.get(Event, event_id)
+    if event is None or event.deleted_at is not None:
+        raise ResourceNotFoundError("Event not found")
+    require_ukm_access(db, user, event.ukm_id)
+    return list(db.scalars(select(EventRegistration).where(EventRegistration.event_id == event_id).order_by(EventRegistration.created_at.desc())))
+
+
+@router.get("/recruitments/{recruitment_id}/divisions", response_model=list[DivisionResponse])
+def list_recruitment_divisions(recruitment_id: UUID, db: Session = Depends(get_db)) -> list[Division]:
+    recruitment = db.get(Recruitment, recruitment_id)
+    if recruitment is None or recruitment.deleted_at is not None:
+        raise ResourceNotFoundError("Recruitment not found")
+    return list(db.scalars(select(Division).join(RecruitmentDivision, RecruitmentDivision.division_id == Division.id).where(RecruitmentDivision.recruitment_id == recruitment_id, Division.deleted_at.is_(None))))
 
 
 @router.post("/events/{event_id}/registrations", response_model=RegistrationResponse, status_code=status.HTTP_201_CREATED)
@@ -247,6 +357,37 @@ def delete_recruitment(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/applications/{application_id}/evaluations", response_model=list[EvaluationResponse])
+def list_application_evaluations(application_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "ukm_admin", "student"))) -> list[Evaluation]:
+    application = db.get(Application, application_id)
+    if application is None:
+        raise ResourceNotFoundError("Application not found")
+    if user.role == "student" and application.user_id != user.id:
+        raise ResourceNotFoundError("Application not found")
+    if user.role != "student":
+        recruitment = db.get(Recruitment, application.recruitment_id)
+        require_ukm_access(db, user, recruitment.ukm_id)
+    return list(db.scalars(select(Evaluation).where(Evaluation.application_id == application_id).order_by(Evaluation.created_at.desc())))
+
+
+@router.get("/documents/{document_id}/download")
+def download_application_document(document_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("student", "ukm_admin", "admin"))) -> dict[str, str]:
+    document = db.get(ApplicationDocument, document_id)
+    if document is None or document.deleted_at is not None:
+        raise ResourceNotFoundError("Document not found")
+    application = db.get(Application, document.application_id)
+    if application is None:
+        raise ResourceNotFoundError("Application not found")
+    if user.role == "student" and application.user_id != user.id:
+        raise ResourceNotFoundError("Document not found")
+    if user.role != "student":
+        recruitment = db.get(Recruitment, application.recruitment_id)
+        require_ukm_access(db, user, recruitment.ukm_id)
+    try:
+        storage = S3ObjectStorage()
+    except RuntimeError:
+        storage = None
+    return {"url": DocumentService(db, storage).ensure_storage().presign_download(document.object_key, 300)}
 @router.post("/recruitments/{recruitment_id}/applications", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 def submit_application(
     recruitment_id: UUID,
@@ -319,6 +460,17 @@ def announce_recruitment(
         raise ResourceNotFoundError("Recruitment not found")
     require_ukm_access(db, user, recruitment.ukm_id)
     recruitment.announced_at = datetime.now(timezone.utc)
+    applicant_ids = db.scalars(select(Application.user_id).where(Application.recruitment_id == recruitment_id)).all()
+    notifier = NotificationService(db)
+    for applicant_id in applicant_ids:
+        notifier.create(
+            applicant_id,
+            "recruitment_announcement",
+            "Hasil recruitment diumumkan",
+            f"Hasil seleksi {recruitment.title} sudah diumumkan.",
+            "recruitment",
+            recruitment.id,
+        )
     db.commit()
     db.refresh(recruitment)
     return recruitment
@@ -349,6 +501,16 @@ def set_recruitment_division_quota(
     db.commit()
     return {"recruitment_id": str(recruitment_id), "division_id": str(division_id), "quota": row.quota}
 
+
+@router.get("/ukm/mine", response_model=list[UKMResponse])
+def list_my_ukm(db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "ukm_admin"))) -> list[UKM]:
+    query = select(UKM).where(UKM.deleted_at.is_(None)).order_by(UKM.name)
+    if user.role == "ukm_admin":
+        query = query.join(UKMMember, UKMMember.ukm_id == UKM.id).where(
+            UKMMember.user_id == user.id,
+            UKMMember.deleted_at.is_(None),
+        )
+    return list(db.scalars(query))
 
 @router.get("/ukm", response_model=list[UKMResponse])
 def list_ukm(db: Session = Depends(get_db)) -> list[UKM]:
@@ -562,4 +724,27 @@ def audit_logs(user: User = Depends(require_roles("admin"))) -> dict[str, object
 
 @router.get("/reports")
 def reports(user: User = Depends(require_roles("admin", "ukm_admin"))) -> dict[str, object]:
-    return {"status": "ready", "message": "Report data is available through the dashboard aggregates."}
+    return {"status": "ready", "message": "Use /reports/summary for aggregate data."}
+
+
+@router.get("/reports/summary", response_model=ReportSummaryResponse)
+def report_summary(db: Session = Depends(get_db), user: User = Depends(require_roles("admin", "ukm_admin"))) -> dict[str, dict[str, int]]:
+    event_query = select(func.count(Event.id)).where(Event.deleted_at.is_(None))
+    recruitment_query = select(func.count(Recruitment.id)).where(Recruitment.deleted_at.is_(None))
+    registration_query = select(func.count(EventRegistration.id)).where(EventRegistration.status == "registered")
+    application_query = select(func.count(Application.id))
+    quota_query = select(func.coalesce(func.sum(Event.quota - Event.registered_count), 0)).where(Event.deleted_at.is_(None))
+    if user.role == "ukm_admin":
+        ukm_ids = select(UKMMember.ukm_id).where(UKMMember.user_id == user.id, UKMMember.deleted_at.is_(None))
+        event_query = event_query.where(Event.ukm_id.in_(ukm_ids))
+        recruitment_query = recruitment_query.where(Recruitment.ukm_id.in_(ukm_ids))
+        registration_query = registration_query.join(Event, Event.id == EventRegistration.event_id).where(Event.ukm_id.in_(ukm_ids))
+        application_query = application_query.join(Recruitment, Recruitment.id == Application.recruitment_id).where(Recruitment.ukm_id.in_(ukm_ids))
+        quota_query = quota_query.where(Event.ukm_id.in_(ukm_ids))
+    return {
+        "events": {"total": int(db.scalar(event_query) or 0)},
+        "recruitments": {"total": int(db.scalar(recruitment_query) or 0)},
+        "registrations": {"registered": int(db.scalar(registration_query) or 0)},
+        "applications": {"total": int(db.scalar(application_query) or 0)},
+        "quotas": {"available_event_seats": int(db.scalar(quota_query) or 0)},
+    }
