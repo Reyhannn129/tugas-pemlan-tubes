@@ -95,3 +95,8 @@ a {
     animation-iteration-count: 1 !important;
   }
 }
+.text-white { color: var(--accent-ink) !important; }
+.text-white\/60 { color: color-mix(in srgb, var(--accent-ink) 60%, transparent) !important; }
+.text-white\/70 { color: color-mix(in srgb, var(--accent-ink) 70%, transparent) !important; }
+.text-white\/75 { color: color-mix(in srgb, var(--accent-ink) 75%, transparent) !important; }
+.text-white\/80 { color: color-mix(in srgb, var(--accent-ink) 80%, transparent) !important; }

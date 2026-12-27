@@ -101,6 +101,12 @@ function Metrics({ data }) {
   ];
   return (
     <div className="grid gap-3 sm:grid-cols-3">
+      {metrics.map(({ label, value, detail, icon: Icon, color }) => (
+        <motion.div key={label} whileHover={{ y: -3 }} className="surface rounded-[1.35rem] p-4" style={{ borderTopColor: color }}>
+          <div className="flex items-center justify-between"><span className="text-xs text-muted">{label}</span><Icon size={17} style={{ color }} /></div>
+          <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+          <p className="mt-1 text-xs text-muted">{detail}</p>
+        </motion.div>
       {metrics.map(({ label, value, icon: Icon }, index) => (
         <div key={label} className="surface rounded-2xl p-4">
           <div className="flex items-center justify-between"><span className="text-xs text-muted">{label}</span><Icon size={16} className={index === 2 ? "text-[var(--accent)]" : "text-muted"} /></div>
@@ -111,6 +117,7 @@ function Metrics({ data }) {
     </div>
   );
 }
+
 
 export function PortalDashboard({ data, mode, errorMessage, loading = false }) {
   const [query, setQuery] = useState("");

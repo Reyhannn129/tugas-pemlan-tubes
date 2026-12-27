@@ -2,6 +2,9 @@ import Link from "next/link";
 import { ArrowUpRight, CircleHelp, LayoutDashboard } from "lucide-react";
 
 export function PortalShell({ children, mode }) {
+  const pathname = usePathname();
+  const isActive = (href) => pathname === href || (href !== "/ssr" && pathname.startsWith(href));
+  const navClass = (href) => `inline-flex items-center gap-2 rounded-xl px-3 py-2 font-medium transition-colors ${isActive(href) ? "bg-[var(--forest)] text-[var(--accent-ink)] shadow-sm" : "text-muted hover:bg-[var(--surface-muted)] hover:text-[var(--forest)]"}`;
   return (
     <div className="min-h-[100dvh]">
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] backdrop-blur-xl">
