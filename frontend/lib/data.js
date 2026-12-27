@@ -79,11 +79,15 @@ async function fetchList(path) {
 
 export async function fetchPortalData() {
   try {
-    const [events, recruitments] = await Promise.all([
-      fetchList("events"),
-      fetchList("recruitments"),
-    ]);
-    return { data: { events, recruitments }, source: "api", errorMessage: null };
+    const data = await fetchList("portal");
+    return {
+      data: {
+        events: data.events || [],
+        recruitments: data.recruitments || [],
+      },
+      source: "api",
+      errorMessage: null,
+    };
   } catch (error) {
     return {
       data: samplePortalData,

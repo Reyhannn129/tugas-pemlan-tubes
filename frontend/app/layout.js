@@ -1,8 +1,8 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
+import { SessionProvider } from "@/components/session-provider";
 import { RouteCursor } from "@/components/route-cursor";
 import "./globals.css";
-
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -20,11 +20,11 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="id" data-theme="dark">
+    <html lang="id" data-theme="light">
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <RouteCursor />
-        {children}
-        <Toaster position="bottom-right" richColors theme="dark" />
+        <SessionProvider>{children}</SessionProvider>
+        <Toaster position="bottom-right" richColors theme="light" />
       </body>
     </html>
   );

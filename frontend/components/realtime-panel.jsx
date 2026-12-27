@@ -5,10 +5,12 @@ import { Activity, MessageCircle, Send, Users, Wifi, WifiOff } from "lucide-reac
 import { io } from "socket.io-client";
 
 import { formatDateTime } from "@/lib/format";
+import { useSession } from "@/components/session-provider";
 
 const defaultSocketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || "http://127.0.0.1:3001";
 
 export function RealtimePanel({ socketUrl = defaultSocketUrl }) {
+  const { token } = useSession();
   const [connection, setConnection] = useState("disconnected");
   const [onlineUsers, setOnlineUsers] = useState(0);
   const [messages, setMessages] = useState([]);
@@ -19,8 +21,8 @@ export function RealtimePanel({ socketUrl = defaultSocketUrl }) {
   const socketRef = useRef(null);
 
   useEffect(() => {
-    const token = window.localStorage.getItem("access_token");
-    setHasToken(Boolean(token));
+    const hasAccessToken = Boolean(token);
+    setHasToken(hasAccessToken);
     const socket = io(socketUrl, {
       auth: token ? { token } : {},
       transports: ["websocket"],
@@ -33,6 +35,8 @@ export function RealtimePanel({ socketUrl = defaultSocketUrl }) {
     socket.on("chat:history", (history) => setMessages(Array.isArray(history) ? history.slice(-50) : []));
     socket.on("chat:message", (message) => setMessages((current) => [...current, message].slice(-50)));
     socket.on("quota:update", (update) => setLatestQuota(update));
+    socket.on("notification:new", (notification) => window.dispatchEvent(new CustomEvent("portal-notification", { detail: notification })));
+    socket.on("application:update", (application) => window.dispatchEvent(new CustomEvent("portal-application-update", { detail: application })));
     socket.on("server:tick", (snapshot) => {
       setOnlineUsers(Number(snapshot?.online_users) || 0);
       const publicEventQuota = snapshot?.quotas?.find((quota) => quota.resource_type === "event");
@@ -45,7 +49,7 @@ export function RealtimePanel({ socketUrl = defaultSocketUrl }) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [socketUrl]);
+  }, [socketUrl, token]);
 
   const latestQuotaLabel = useMemo(() => {
     if (!latestQuota) return "Menunggu update kuota";

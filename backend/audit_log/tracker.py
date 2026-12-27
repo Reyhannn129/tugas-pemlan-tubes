@@ -33,7 +33,7 @@ class MemoryLogTracker(ILogTracker):
     def snapshot(self) -> dict[str, object]:
         return {
             "total_requests": self.total_requests,
-            "frequency_by_status": dict(self.status_frequency),
+            "frequency_by_status": {str(status): count for status, count in self.status_frequency.items()},
             "endpoints_by_status": {
                 str(status): list(endpoints)
                 for status, endpoints in self.endpoints_by_status.items()
