@@ -50,13 +50,19 @@ function createRealtimeServer({ httpServer, secret, intervalMs = DEFAULT_INTERVA
   });
   const history = [];
   const quotaUpdates = new Map();
+  const onlineUserCount = () => new Set(
+    [...io.sockets.sockets.values()]
+      .map((socket) => socket.data.user?.subject)
+      .filter(Boolean),
+  ).size;
 
-  const onlinePayload = () => ({ online_users: io.sockets.sockets.size });
+  const onlinePayload = () => ({ online_users: onlineUserCount() });
   const visibleSnapshot = () => ({
-    online_users: io.sockets.sockets.size,
+    online_users: onlineUserCount(),
     quotas: [...quotaUpdates.values()].map((item) => ({ ...item })),
     generated_at: new Date().toISOString(),
   });
+
 
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;

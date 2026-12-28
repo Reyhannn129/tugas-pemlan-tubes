@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "./api";
 import {
   getEvent,
+  isRegistrationActive,
+  registerForEvent,
   submitApplication,
   listNotifications,
   markNotificationRead,
 } from "./student";
-
 vi.mock("./api", () => ({ apiRequest: vi.fn() }));
 
 beforeEach(() => apiRequest.mockClear());
@@ -26,6 +27,18 @@ describe("student API helpers", () => {
       method: "POST",
       body: { division_id: "division-1", motivation: "Motivasi cukup panjang" },
     });
+  });
+
+  it("sends event registration form payload", async () => {
+    apiRequest.mockResolvedValue({ id: "registration-1" });
+    const details = { phone: "+6281234567890", faculty: "Fakultas Ilmu Komputer", motivation: "Ingin mengikuti event ini." };
+    await registerForEvent("event-1", details);
+    expect(apiRequest).toHaveBeenCalledWith("/events/event-1/registrations", { method: "POST", body: details });
+  });
+
+  it("only treats registered status as active", () => {
+    expect(isRegistrationActive({ status: "registered" })).toBe(true);
+    expect(isRegistrationActive({ status: "cancelled" })).toBe(false);
   });
 
 

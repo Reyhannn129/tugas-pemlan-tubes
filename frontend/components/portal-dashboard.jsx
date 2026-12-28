@@ -144,9 +144,9 @@ function Metrics({ data }) {
     { label: "Kursi tersedia", value: openSeats, detail: `${divisions} divisi terbuka`, icon: Zap, color: "var(--mauve)" },
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-5 sm:grid-cols-3">
       {metrics.map(({ label, value, detail, icon: Icon, color }) => (
-        <motion.div key={label} whileHover={{ y: -3 }} className="surface rounded-[1.35rem] p-4" style={{ borderTopColor: color }}>
+        <motion.div key={label} whileHover={{ y: -3 }} className="surface rounded-[1.35rem] p-5 sm:p-6" style={{ borderTopColor: color }}>
           <div className="flex items-center justify-between"><span className="text-xs text-muted">{label}</span><Icon size={17} style={{ color }} /></div>
           <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
           <p className="mt-1 text-xs text-muted">{detail}</p>
@@ -250,7 +250,7 @@ export function PortalDashboard({ data, mode, errorMessage, loading = false }) {
           </div>
           <div className="relative z-10 mt-10 lg:mt-0"><div className="absolute -right-14 -top-16 h-48 w-48 rounded-full bg-[var(--accent)] opacity-10 blur-3xl" /><div className="surface-raised surface-glow relative overflow-hidden rounded-[1.5rem] p-5 sm:p-6"><div className="flex items-start justify-between gap-4 border-b border-[var(--line)] pb-5"><div><p className="eyebrow">Pilihan berikutnya</p><p className="mt-2 text-xl font-semibold tracking-tight">{featuredItem?.title || "Mulai dari agenda"}</p></div><span className="rounded-xl bg-[var(--accent)] p-2.5 text-[var(--accent-ink)]"><Sparkles size={17} /></span></div><p className="mt-5 text-sm leading-6 text-muted">{featuredItem?.description || "Temukan event dan recruitment yang sesuai dengan minatmu."}</p>{featuredItem && <div className="mt-6 grid grid-cols-2 gap-3"><div className="rounded-xl bg-[var(--surface-muted)] p-4"><p className="text-xs text-muted">{featuredItem.kind === "event" ? "Pendaftaran" : "Deadline"}</p><p className="mt-2 text-lg font-semibold">{getCountdown(featuredItem.deadline)}</p></div><div className="rounded-xl bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface-muted))] p-4"><p className="text-xs text-muted">{featuredItem.kind === "event" ? "Kuota tersisa" : "UKM"}</p><p className="mt-2 text-lg font-semibold">{featuredItem.kind === "event" ? Math.max(featuredItem.quota - featuredItem.registered_count, 0) : featuredItem.ukm_name}</p></div></div>}{featuredItem && <Link href={featuredItem.kind === "event" ? `/events/${featuredItem.id}` : `/recruitments/${featuredItem.id}`} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent)] hover:gap-3">Lihat detail <ArrowUpRight size={15} /></Link>}</div></div>
         </section>
-        <Metrics data={data} />
+        <div className="mt-5"><Metrics data={data} /></div>
         <div className="mt-5"><RealtimePanel /></div>
 
         <section id="agenda" className="mt-12">

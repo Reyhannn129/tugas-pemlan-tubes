@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { cancelEventRegistration, registerForEvent, isRegistrationActive } from "@/lib/student";
 import { apiRequest } from "@/lib/api";
 import { useSession } from "@/components/session-provider";
 import { getPortalAction } from "@/lib/portal-actions";
@@ -13,6 +14,7 @@ export function EventAction({ event, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [form, setForm] = useState({ phone: "", faculty: "", motivation: "" });
   const action = getPortalAction(user?.role, "event", event.id);
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export function EventAction({ event, onChanged }) {
       setRegistered(false);
       return;
     }
-    apiRequest(`/events/${event.id}/registrations/me`).then(() => setRegistered(true)).catch(() => setRegistered(false));
+    apiRequest(`/events/${event.id}/registrations/me`).then((registration) => setRegistered(isRegistrationActive(registration))).catch(() => setRegistered(false));
   }, [event.id, isAuthenticated, user?.role]);
 
   const register = async () => {
@@ -31,11 +33,11 @@ export function EventAction({ event, onChanged }) {
     setBusy(true);
     try {
       if (registered) {
-        await apiRequest(`/events/${event.id}/registrations/me`, { method: "DELETE" });
+        await cancelEventRegistration(event.id);
         setRegistered(false);
         toast.success("Pendaftaran event dibatalkan");
       } else {
-        await apiRequest(`/events/${event.id}/registrations`, { method: "POST" });
+        await registerForEvent(event.id, form);
         setRegistered(true);
         toast.success("Berhasil mendaftar event");
       }
@@ -62,17 +64,7 @@ export function EventAction({ event, onChanged }) {
   if (action.href) return <Link href={action.href} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] px-4 py-3 text-sm font-semibold transition-all hover:border-[var(--card-accent)] hover:text-[var(--card-accent)]">{action.label}</Link>;
   return <>
     <button type="button" disabled={busy} onClick={requestRegistration} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] px-4 py-3 text-sm font-semibold transition-all hover:border-[var(--card-accent)] hover:text-[var(--card-accent)] disabled:opacity-50">{busy ? "Memproses..." : registered ? "Batalkan pendaftaran" : action.label}</button>
-    {confirming && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[color-mix(in_srgb,var(--forest)_48%,transparent)] px-4" role="presentation">
-      <div role="dialog" aria-modal="true" aria-labelledby={`event-registration-${event.id}`} className="surface w-full max-w-md rounded-[1.5rem] p-6 shadow-[var(--shadow-soft)] sm:p-7">
-        <p className="eyebrow text-[var(--accent-strong)]">Konfirmasi pendaftaran</p>
-        <h2 id={`event-registration-${event.id}`} className="mt-3 text-2xl font-semibold tracking-tight text-[var(--forest)]">Daftar ke event ini?</h2>
-        <p className="mt-3 text-sm leading-6 text-muted">Kamu akan terdaftar sebagai peserta untuk <strong className="text-[var(--forest)]">{event.title}</strong>.</p>
-        <div className="mt-6 flex gap-2">
-          <button type="button" onClick={() => setConfirming(false)} className="flex-1 rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-semibold">Batal</button>
-          <button type="button" onClick={() => { setConfirming(false); register(); }} className="flex-1 rounded-xl bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)]">Konfirmasi</button>
-        </div>
-      </div>
-    </div>}
+    {confirming && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[color-mix(in_srgb,var(--forest)_48%,transparent)] px-4" role="presentation"><form onSubmit={(submitEvent) => { submitEvent.preventDefault(); setConfirming(false); register(); }} role="dialog" aria-modal="true" aria-labelledby={`event-registration-${event.id}`} className="surface w-full max-w-lg rounded-[1.5rem] p-6 shadow-[var(--shadow-soft)] sm:p-7"><p className="eyebrow text-[var(--accent-strong)]">Konfirmasi pendaftaran</p><h2 id={`event-registration-${event.id}`} className="mt-3 text-2xl font-semibold tracking-tight text-[var(--forest)]">Daftar ke event ini?</h2><p className="mt-3 text-sm leading-6 text-muted">Lengkapi data berikut untuk mendaftar sebagai peserta <strong className="text-[var(--forest)]">{event.title}</strong>.</p><div className="mt-6 space-y-4"><label className="block text-sm font-medium text-[var(--forest)]">Nomor WhatsApp<input required type="tel" pattern="[+0-9][0-9 ()-]{7,31}" value={form.phone} onChange={(inputEvent) => setForm({ ...form, phone: inputEvent.target.value })} placeholder="+62 812 3456 7890" className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-3 outline-none focus:border-[var(--accent)]" /></label><label className="block text-sm font-medium text-[var(--forest)]">Fakultas atau jurusan<input required minLength={3} maxLength={160} value={form.faculty} onChange={(inputEvent) => setForm({ ...form, faculty: inputEvent.target.value })} placeholder="Fakultas Ilmu Komputer" className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-3 outline-none focus:border-[var(--accent)]" /></label><label className="block text-sm font-medium text-[var(--forest)]">Alasan mengikuti event<textarea required minLength={20} maxLength={1000} value={form.motivation} onChange={(inputEvent) => setForm({ ...form, motivation: inputEvent.target.value })} placeholder="Ceritakan alasanmu mengikuti event ini..." rows={4} className="mt-2 w-full resize-y rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-3 outline-none focus:border-[var(--accent)]" /></label></div><div className="mt-6 flex gap-2"><button type="button" onClick={() => setConfirming(false)} className="flex-1 rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-semibold">Batal</button><button type="submit" className="flex-1 rounded-xl bg-[var(--forest)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-50" disabled={busy}>Konfirmasi</button></div></form></div>}
   </>;
 }
 

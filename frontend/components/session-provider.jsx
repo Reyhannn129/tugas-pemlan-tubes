@@ -10,11 +10,13 @@ const SessionContext = createContext(null);
 export function SessionProvider({ children }) {
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     const sync = () => {
       setToken(getSessionToken());
       setUser(getSessionUser());
+      setHydrated(true);
     };
     sync();
     window.addEventListener("session-changed", sync);
@@ -28,12 +30,14 @@ export function SessionProvider({ children }) {
   const value = useMemo(() => ({
     token,
     user,
+    hydrated,
     isAuthenticated: Boolean(token && user),
     login: async (email, password) => {
       const nextUser = await loginSession(email, password);
       const nextToken = getSessionToken();
       setToken(nextToken);
       setUser(nextUser);
+      setHydrated(true);
       window.dispatchEvent(new Event("session-changed"));
       return nextUser;
     },
@@ -44,7 +48,7 @@ export function SessionProvider({ children }) {
       setUser(null);
     },
     request: apiRequest,
-  }), [token, user]);
+  }), [token, user, hydrated]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

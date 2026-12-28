@@ -112,18 +112,51 @@ def test_event_registration_duplicate_cancel_and_reactivate(api_client, db_sessi
     assert event_response.status_code == 201
     event_id = event_response.json()["id"]
 
-    first = api_client.post(f"/api/v1/events/{event_id}/registrations", headers=student_headers)
+    first = api_client.post(
+        f"/api/v1/events/{event_id}/registrations",
+        headers=student_headers,
+        json={
+            "phone": "+6281234567890",
+            "faculty": "Fakultas Ilmu Komputer",
+            "motivation": "Ingin belajar dan berkontribusi dalam event ini.",
+        },
+    )
     assert first.status_code == 201
     assert first.json()["registration_token"]
+    assert first.json()["phone"] == "+6281234567890"
+    assert first.json()["faculty"] == "Fakultas Ilmu Komputer"
+    assert first.json()["motivation"] == "Ingin belajar dan berkontribusi dalam event ini."
 
-    duplicate = api_client.post(f"/api/v1/events/{event_id}/registrations", headers=student_headers)
+    invalid = api_client.post(
+        f"/api/v1/events/{event_id}/registrations",
+        headers=student_headers,
+        json={"phone": "", "faculty": "", "motivation": "pendek"},
+    )
+    assert invalid.status_code == 422
+    duplicate = api_client.post(
+        f"/api/v1/events/{event_id}/registrations",
+        headers=student_headers,
+        json={
+            "phone": "+6281234567890",
+            "faculty": "Fakultas Ilmu Komputer",
+            "motivation": "Ingin belajar dan berkontribusi dalam event ini.",
+        },
+    )
     assert duplicate.status_code == 409
 
     cancelled = api_client.delete(f"/api/v1/events/{event_id}/registrations/me", headers=student_headers)
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
 
-    reactivated = api_client.post(f"/api/v1/events/{event_id}/registrations", headers=student_headers)
+    reactivated = api_client.post(
+        f"/api/v1/events/{event_id}/registrations",
+        headers=student_headers,
+        json={
+            "phone": "+6281234567890",
+            "faculty": "Fakultas Ilmu Komputer",
+            "motivation": "Ingin belajar dan berkontribusi dalam event ini.",
+        },
+    )
     assert reactivated.status_code == 201
     assert reactivated.json()["status"] == "registered"
 

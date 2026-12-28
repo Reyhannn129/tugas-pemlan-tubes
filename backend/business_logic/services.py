@@ -34,7 +34,7 @@ class RegistrationService:
         self.registrations = RegistrationRepository(db)
         self.rules = RegistrationRule()
         self.quota_publisher = quota_publisher or NodeQuotaPublisher.from_env()
-    def register_event(self, user_id: UUID, event_id: UUID) -> EventRegistration:
+    def register_event(self, user_id: UUID, event_id: UUID, details: dict[str, str] | None = None) -> EventRegistration:
         event = self.events.get(event_id)
         if event is None or event.deleted_at is not None:
             raise ResourceNotFoundError("Event not found")
@@ -44,11 +44,13 @@ class RegistrationService:
         self.rules.validate_deadline(event.deadline)
         if existing is None:
             self.rules.validate_quota(event.registered_count, event.quota)
-            registration = EventRegistration(user_id=user_id, event_id=event_id)
+            registration = EventRegistration(user_id=user_id, event_id=event_id, **(details or {}))
             event.registered_count += 1
             self.registrations.add(registration)
         else:
-            self.rules.validate_quota(event.registered_count, event.quota)
+            existing.phone = (details or {}).get("phone", existing.phone)
+            existing.faculty = (details or {}).get("faculty", existing.faculty)
+            existing.motivation = (details or {}).get("motivation", existing.motivation)
             existing.status = "registered"
             existing.cancelled_at = None
             event.registered_count += 1

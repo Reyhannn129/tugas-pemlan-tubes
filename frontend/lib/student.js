@@ -1,10 +1,12 @@
 import { apiRequest } from "./api";
 
+export const isRegistrationActive = (registration) => registration?.status === "registered";
+
 export const getEvent = (id) => apiRequest(`/events/${id}`);
 export const getRecruitment = (id) => apiRequest(`/recruitments/${id}`);
 export const getRecruitmentDivisions = (id) => apiRequest(`/recruitments/${id}/divisions`);
 export const getMyRegistration = (id) => apiRequest(`/events/${id}/registrations/me`);
-export const registerForEvent = (id) => apiRequest(`/events/${id}/registrations`, { method: "POST" });
+export const registerForEvent = (id, details) => apiRequest(`/events/${id}/registrations`, { method: "POST", body: details });
 export const cancelEventRegistration = (id) => apiRequest(`/events/${id}/registrations/me`, { method: "DELETE" });
 export const submitApplication = (id, payload) => apiRequest(`/recruitments/${id}/applications`, { method: "POST", body: payload });
 export const listApplications = () => apiRequest("/applications/me");

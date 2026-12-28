@@ -65,6 +65,12 @@ class EventResponse(BaseModel):
     status: str
 
 
+class EventRegistrationCreate(BaseModel):
+    phone: str = Field(min_length=8, max_length=32, pattern=r"^[+0-9][0-9 ()-]{7,31}$")
+    faculty: str = Field(min_length=3, max_length=160)
+    motivation: str = Field(min_length=20, max_length=1000)
+
+
 class RegistrationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,6 +78,9 @@ class RegistrationResponse(BaseModel):
     event_id: UUID
     registration_token: UUID
     status: str
+    phone: str
+    faculty: str
+    motivation: str
     created_at: datetime
     cancelled_at: datetime | None
 

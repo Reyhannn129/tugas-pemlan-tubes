@@ -83,10 +83,12 @@ test("presence, authenticated chat, public quota, and interval snapshots", async
 
   const studentA = await connect(fixture.url, tokenFor("student-a"));
   clients.push(studentA);
-  const presenceTwo = waitForEvent(studentA, "presence:update", (payload) => payload.online_users === 3);
+  const presenceTwo = waitForEvent(studentA, "presence:update", (payload) => payload.online_users === 2);
+  const studentADuplicate = await connect(fixture.url, tokenFor("student-a"));
+  clients.push(studentADuplicate);
   const studentB = await connect(fixture.url, tokenFor("student-b"));
   clients.push(studentB);
-  assert.equal((await presenceTwo).online_users, 3);
+  assert.equal((await presenceTwo).online_users, 2);
 
   const receivedMessage = waitForEvent(studentB, "chat:message");
   const chatResult = await sendChat(studentA, "Halo dari A");
@@ -135,9 +137,9 @@ test("presence, authenticated chat, public quota, and interval snapshots", async
   await historyConnected;
   assert.equal((await historyPromise).length, 50);
 
-  const presenceOne = waitForEvent(studentA, "presence:update", (payload) => payload.online_users === 3);
+  const presenceOne = waitForEvent(studentA, "presence:update", (payload) => payload.online_users === 2);
   historyClient.close();
-  assert.equal((await presenceOne).online_users, 3);
+  assert.equal((await presenceOne).online_users, 2);
 
   const invalid = createClient(fixture.url, { auth: { token: "invalid" }, transports: ["websocket"] });
   const invalidError = await new Promise((resolve) => invalid.once("connect_error", resolve));

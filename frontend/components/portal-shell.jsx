@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUpRight, Bell, CircleHelp, Compass, LayoutDashboard, LogIn, Radio, UserRound } from "lucide-react";
+import { Bell, CircleHelp, Compass, LayoutDashboard, LogIn, UserRound } from "lucide-react";
 
 import { useSession } from "@/components/session-provider";
 
@@ -25,13 +25,11 @@ export function PortalShell({ children, mode }) {
           </Link>
           <nav className="hidden items-center gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-sm md:flex" aria-label="Navigasi utama">
             <Link className={navClass("/ssr")} href="/ssr"><Compass size={15} /> Beranda</Link>
-            <Link className={navClass("/csr")} href="/csr"><Radio size={15} /> Live</Link>
             {isAuthenticated && <><Link className={navClass("/applications")} href="/applications">Lamaran</Link><Link className={navClass("/notifications")} href="/notifications"><Bell size={15} /> Notifikasi</Link><Link className={navClass("/profile")} href="/profile"><UserRound size={15} /> Profil</Link></>}
           </nav>
           <div className="flex items-center gap-2">
             {isAuthenticated && (user?.role === "admin" || user?.role === "ukm_admin") && <Link href="/manage" className="hidden rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold transition-colors hover:border-[var(--accent)] md:inline-flex">Kelola</Link>}
             {isAuthenticated ? <button type="button" onClick={() => { logout(); router.push("/login"); }} className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold transition-colors hover:border-[var(--coral)]">Keluar</button> : <Link href="/login" className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold transition-colors hover:border-[var(--accent)]"><LogIn size={14} /> Masuk</Link>}
-            <Link href="/csr" className="hidden items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-transform hover:-translate-y-0.5 active:scale-[0.98] sm:inline-flex">Mulai jelajah <ArrowUpRight size={14} /></Link>
           </div>
         </div>
       </header>

@@ -46,6 +46,7 @@ from backend.schemas.api import (
     DocumentResponse,
     EvaluationResponse,
     EventCreate,
+    EventRegistrationCreate,
     EventResponse,
     NotificationResponse,
     PasswordChange,
@@ -62,7 +63,6 @@ from backend.schemas.api import (
     UserResponse,
     UserUpdate,
 )
-
 router = APIRouter(prefix="/api/v1")
 
 
@@ -275,8 +275,8 @@ def list_recruitment_divisions(recruitment_id: UUID, db: Session = Depends(get_d
 
 
 @router.post("/events/{event_id}/registrations", response_model=RegistrationResponse, status_code=status.HTTP_201_CREATED)
-def register_event(event_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_roles("student"))) -> EventRegistration:
-    return RegistrationService(db).register_event(user.id, event_id)
+def register_event(event_id: UUID, payload: EventRegistrationCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("student"))) -> EventRegistration:
+    return RegistrationService(db).register_event(user.id, event_id, payload.model_dump())
 
 
 @router.delete("/events/{event_id}/registrations/me", response_model=RegistrationResponse)

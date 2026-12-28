@@ -137,6 +137,9 @@ class EventRegistration(Base):
         Uuid(as_uuid=True), nullable=False, unique=True, default=uuid.uuid4
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="registered")
+    phone: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    faculty: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    motivation: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

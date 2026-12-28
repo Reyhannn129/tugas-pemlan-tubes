@@ -129,3 +129,7 @@ Buka `http://localhost:3000/ssr` untuk SSR atau `http://localhost:3000/csr` untu
 ## Struktur
 
 Detail struktur dan tanggung jawab layer ada di `docs/README.md` dan design spec pada `docs/superpowers/specs/`.
+
+## Deployment
+
+Panduan hosting Vercel + Render + Supabase ada di [`docs/deployment.md`](docs/deployment.md).
